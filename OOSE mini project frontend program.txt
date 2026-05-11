@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Credit System Ultra</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  margin:0;
+  font-family:Arial;
+  background:linear-gradient(135deg,#0f172a,#1e293b);
+  color:white;
+}
+.card {
+  backdrop-filter: blur(10px);
+  background: rgba(255,255,255,0.1);
+  border-radius: 15px;
+  padding:20px;
+  margin:10px;
+}
+.container {display:flex; flex-wrap:wrap;}
+.sidebar {
+  width:200px;
+  background:#111827;
+  min-height:100vh;
+  padding:15px;
+}
+.sidebar button {
+  width:100%;
+  margin:8px 0;
+  padding:10px;
+  background:#6366f1;
+  border:none;
+  color:white;
+}
+.main {flex:1; padding:20px;}
+input,select {
+  width:90%;
+  padding:10px;
+  margin:5px;
+}
+button {
+  padding:10px;
+  margin:5px;
+  background:#6366f1;
+  border:none;
+  color:white;
+}
+.green {color:#22c55e;}
+.red {color:#ef4444;}
+</style>
+</head>
+
+<body>
+<div id="app"></div>
+
+<script>
+
+let users = JSON.parse(localStorage.getItem("users") || "[]");
+let currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+
+// 🔐 FAKE TOKEN
+function generateToken(user){
+  return btoa(user.email + ":" + Date.now());
+}
+
+// ================= AUTH =================
+
+function signup(){
+  let email = document.getElementById("email").value;
+  let password = document.getElementById("password").value;
+
+  let user = {
+    email,password,
+    limit:50000,
+    balance:50000,
+    budget:10000,
+    transactions:[]
+  };
+
+  users.push(user);
+  localStorage.setItem("users", JSON.stringify(users));
+
+  alert("Registered ✅");
+  renderLogin();
+}
+
+function login(){
+  let email = document.getElementById("email").value;
+  let password = document.getElementById("password").value;
+
+  currentUser = users.find(u => u.email === email && u.password === password);
+
+  if(currentUser){
+    localStorage.setItem("currentUser", JSON.stringify(currentUser));
+    renderDashboard();
+  } else {
+    alert("Invalid Login ❌");
+  }
+}
+
+function logout(){
+  localStorage.removeItem("currentUser");
+  currentUser = null;
+  renderLogin();
+}
+
+// ================= DASHBOARD =================
+
+function renderDashboard(){
+  let income=0, expense=0;
+
+  currentUser.transactions.forEach(t=>{
+    if(t.type==="income") income+=t.amount;
+    else expense+=t.amount;
+  });
+
+  document.getElementById("app").innerHTML=`
+  <div class="container">
+
+  <div class="sidebar">
+    <button onclick="renderDashboard()">Dashboard</button>
+    <button onclick="renderTransaction()">Transaction</button>
+    <button onclick="renderBudget()">Budget</button>
+    <button onclick="renderChart()">Analytics</button>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div class="main">
+
+    <div class="card">
+      <h3>💳 Card</h3>
+      <p>Limit: ₹${currentUser.limit}</p>
+      <p>Balance: ₹${currentUser.balance}</p>
+    </div>
+
+    <div class="card">
+      <h3>📊 Stats</h3>
+      <p class="green">Income: ₹${income}</p>
+      <p class="red">Expense: ₹${expense}</p>
+      <p>Budget: ₹${currentUser.budget}</p>
+    </div>
+
+  </div>
+  </div>`;
+}
+
+// ================= TRANSACTION =================
+
+function renderTransaction(){
+  document.getElementById("app").innerHTML=`
+  <div class="card">
+    <h2>Transaction</h2>
+    <input id="amount" placeholder="Amount">
+    <select id="type">
+      <option value="expense">Expense</option>
+      <option value="income">Income</option>
+    </select>
+    <button onclick="makeTransaction()">Submit</button>
+    <button onclick="renderDashboard()">Back</button>
+  </div>`;
+}
+
+function makeTransaction(){
+  let amt = Number(document.getElementById("amount").value);
+  let type = document.getElementById("type").value;
+
+  let spent = currentUser.transactions
+    .filter(t=>t.type==="expense")
+    .reduce((a,b)=>a+b.amount,0);
+
+  // 🔥 CORE LOGIC
+  if(type==="expense" && spent + amt > currentUser.budget){
+    let proceed = confirm("⚠ Budget exceeded! Proceed?");
+    if(!proceed){
+      alert("Cancelled ❌");
+      return;
+    }
+  }
+
+  if(type==="expense") currentUser.balance -= amt;
+  else currentUser.balance += amt;
+
+  currentUser.transactions.push({amount:amt,type});
+
+  updateUser();
+  alert("Transaction Success ✅");
+  renderDashboard();
+}
+
+// ================= BUDGET =================
+
+function renderBudget(){
+  document.getElementById("app").innerHTML=`
+  <div class="card">
+    <h2>Set Budget</h2>
+    <input id="budget" placeholder="Enter Budget">
+    <button onclick="saveBudget()">Save</button>
+    <button onclick="renderDashboard()">Back</button>
+  </div>`;
+}
+
+function saveBudget(){
+  currentUser.budget = Number(document.getElementById("budget").value);
+  updateUser();
+  alert("Saved ✅");
+  renderDashboard();
+}
+
+// ================= CHART =================
+
+function renderChart(){
+  document.getElementById("app").innerHTML=`
+  <div class="card">
+    <h2>Analytics</h2>
+    <canvas id="chart"></canvas>
+    <button onclick="renderDashboard()">Back</button>
+  </div>`;
+
+  let data = currentUser.transactions.map(t=>t.amount);
+
+  new Chart(document.getElementById("chart"),{
+    type:"pie",
+    data:{
+      labels:["Transactions"],
+      datasets:[{data}]
+    }
+  });
+}
+
+// ================= STORAGE =================
+
+function updateUser(){
+  users = users.map(u =>
+    u.email === currentUser.email ? currentUser : u
+  );
+
+  localStorage.setItem("users", JSON.stringify(users));
+  localStorage.setItem("currentUser", JSON.stringify(currentUser));
+}
+
+// ================= LOGIN UI =================
+
+function renderLogin(){
+  document.getElementById("app").innerHTML=`
+  <div class="card" style="width:300px;margin:100px auto">
+    <h2>Login</h2>
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <button onclick="renderSignup()">Signup</button>
+  </div>`;
+}
+
+function renderSignup(){
+  document.getElementById("app").innerHTML=`
+  <div class="card" style="width:300px;margin:100px auto">
+    <h2>Signup</h2>
+    <input id="email">
+    <input id="password">
+    <button onclick="signup()">Register</button>
+    <button onclick="renderLogin()">Back</button>
+  </div>`;
+}
+
+// ================= INIT =================
+
+if(currentUser){
+  renderDashboard();
+}else{
+  renderLogin();
+}
+
+</script>
+
+</body>
+</html>
